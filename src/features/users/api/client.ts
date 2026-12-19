@@ -149,6 +149,18 @@ export async function fetchVesselInchargeHistory(
   return res.data.data ?? []
 }
 
+export async function updateVesselInchargeHistory(
+  vesselId: number,
+  logId: number,
+  payload: { log_date: string | null; log_field_new_value: string | null }
+): Promise<boolean> {
+  const res = await api.put<ApiEnvelope<{ updated: number }>>(
+    `/vessel-list/${vesselId}/incharge-history/${logId}`,
+    payload
+  )
+  return res.data.success
+}
+
 export async function createVessel(payload: {
   vessel_name: string
   building_year?: string | null

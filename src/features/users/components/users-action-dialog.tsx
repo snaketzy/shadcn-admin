@@ -36,10 +36,16 @@ import {
   updateVessel,
   fetchVesselGroups,
   fetchVesselInchargeHistory,
+  updateVesselInchargeHistory,
 } from '../api/client'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
-import { GitBranch } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { GitBranch, Pencil } from 'lucide-react'
+
+function toDateTimeLocal(v: string | null): string {
+  if (!v) return ''
+  return v.replace(' ', 'T').slice(0, 19)
+}
 
 const formSchema = z.object({
   vessel_name: z.string().min(1, '船名是必填项。'),
@@ -93,17 +99,33 @@ export function UsersActionDialog({
   const queryClient = useQueryClient()
   const isEdit = !!currentRow
 
+  const [editingLogId, setEditingLogId] = useState<number | null>(null)
+  const [editDate, setEditDate] = useState('')
+  const [editIncharge, setEditIncharge] = useState('')
+
+  useEffect(() => {
+    if (!open) {
+      setEditingLogId(null)
+      setEditDate('')
+      setEditIncharge('')
+    }
+  }, [open])
+
   const { data: groups } = useQuery({
     queryKey: ['vessel-list-groups'],
     queryFn: fetchVesselGroups,
   })
 
-  const { data: inchargeHistory = [], isLoading: inchargeHistoryLoading } =
-    useQuery({
-      queryKey: ['vessel-incharge-history', currentRow?.vessel_id],
-      queryFn: () => fetchVesselInchargeHistory(currentRow!.vessel_id),
-      enabled: open && isEdit && !!currentRow?.vessel_id,
-    })
+  const {
+    data: inchargeHistory = [],
+    isLoading: inchargeHistoryLoading,
+    isError: inchargeHistoryError,
+    refetch: refetchInchargeHistory,
+  } = useQuery({
+    queryKey: ['vessel-incharge-history', currentRow?.vessel_id],
+    queryFn: () => fetchVesselInchargeHistory(currentRow!.vessel_id),
+    enabled: open && isEdit && !!currentRow?.vessel_id,
+  })
 
   const inchargeLabelOf = (v: string | null | undefined): string => {
     if (v === null || v === undefined || v === '') return '未设置'
@@ -220,6 +242,24 @@ export function UsersActionDialog({
     },
   })
 
+  const updateHistoryMutation = useMutation({
+    mutationFn: ({
+      logId,
+      data,
+    }: {
+      logId: number
+      data: { log_date: string | null; log_field_new_value: string | null }
+    }) => updateVesselInchargeHistory(currentRow!.vessel_id, logId, data),
+    onSuccess: () => {
+      toast.success('变更记录已更新')
+      queryClient.invalidateQueries({ queryKey: ['vessel-incharge-history'] })
+      setEditingLogId(null)
+    },
+    onError: (err: Error) => {
+      toast.error(`更新失败: ${err.message}`)
+    },
+  })
+
   const onSubmit = (values: VesselForm) => {
     const payload = {
       vessel_name: values.vessel_name,
@@ -262,7 +302,7 @@ export function UsersActionDialog({
             完成后点击保存。
           </DialogDescription>
         </DialogHeader>
-        <div className='h-105 w-[calc(100%+0.75rem)] overflow-y-auto py-1 pe-3'>
+        <div className='max-h-[80vh] w-[calc(100%+0.75rem)] overflow-y-auto py-1 pe-3'>
           <Form {...form}>
             <form
               id='user-form'
@@ -582,9 +622,23 @@ export function UsersActionDialog({
                     <div className='py-3 text-center text-xs text-muted-foreground'>
                       加载中...
                     </div>
+                  ) : inchargeHistoryError ? (
+                    <div className='flex items-center justify-center gap-2 py-3 text-xs text-destructive'>
+                      <span>变更记录加载失败</span>
+                      <button
+                        type='button'
+                        className='underline'
+                        onClick={() => refetchInchargeHistory()}
+                      >
+                        重试
+                      </button>
+                    </div>
                   ) : inchargeHistory.length === 0 ? (
                     <div className='py-3 text-center text-xs text-muted-foreground'>
                       暂无负责人变更记录
+                      <span className='block text-[11px] opacity-70'>
+                        （仅记录在本系统中修改的负责人变更）
+                      </span>
                     </div>
                   ) : (
                     <div className='overflow-x-auto'>
@@ -598,6 +652,33 @@ export function UsersActionDialog({
                           const toLabel = inchargeLabelOf(
                             entry.log_field_new_value
                           )
+                          const card = (
+                            <div className='w-[150px] rounded border bg-background px-2 py-1 text-center shadow-sm'>
+                              <div className='flex items-center justify-center gap-1 text-[11px] leading-4 text-muted-foreground'>
+                                <span>{entry.log_date ?? '日期未知'}</span>
+                                <button
+                                  type='button'
+                                  title='编辑记录'
+                                  className='text-muted-foreground/70 transition-colors hover:text-foreground'
+                                  onClick={() => {
+                                    setEditingLogId(entry.log_id)
+                                    setEditDate(toDateTimeLocal(entry.log_date))
+                                    setEditIncharge(
+                                      entry.log_field_new_value ?? ''
+                                    )
+                                  }}
+                                >
+                                  <Pencil className='size-3' />
+                                </button>
+                              </div>
+                              <div
+                                className='truncate text-xs font-medium'
+                                title={`${fromLabel} → ${toLabel}`}
+                              >
+                                {fromLabel} → {toLabel}
+                              </div>
+                            </div>
+                          )
                           return (
                             <div
                               key={entry.log_id}
@@ -606,17 +687,7 @@ export function UsersActionDialog({
                               <div className='flex h-[64px] w-full flex-col items-center justify-end'>
                                 {above && (
                                   <>
-                                    <div className='w-[150px] rounded border bg-background px-2 py-1 text-center shadow-sm'>
-                                      <div className='text-[11px] leading-4 text-muted-foreground'>
-                                        {entry.log_date ?? '日期未知'}
-                                      </div>
-                                      <div
-                                        className='truncate text-xs font-medium'
-                                        title={`${fromLabel} → ${toLabel}`}
-                                      >
-                                        {fromLabel} → {toLabel}
-                                      </div>
-                                    </div>
+                                    {card}
                                     <span className='h-3 w-px bg-border' />
                                   </>
                                 )}
@@ -626,17 +697,7 @@ export function UsersActionDialog({
                                 {!above && (
                                   <>
                                     <span className='h-3 w-px bg-border' />
-                                    <div className='w-[150px] rounded border bg-background px-2 py-1 text-center shadow-sm'>
-                                      <div className='text-[11px] leading-4 text-muted-foreground'>
-                                        {entry.log_date ?? '日期未知'}
-                                      </div>
-                                      <div
-                                        className='truncate text-xs font-medium'
-                                        title={`${fromLabel} → ${toLabel}`}
-                                      >
-                                        {fromLabel} → {toLabel}
-                                      </div>
-                                    </div>
+                                    {card}
                                   </>
                                 )}
                               </div>
@@ -644,6 +705,62 @@ export function UsersActionDialog({
                           )
                         })}
                       </div>
+                    </div>
+                  )}
+                  {editingLogId !== null && (
+                    <div className='mt-2 flex flex-wrap items-center gap-2 rounded border bg-background px-2 py-2'>
+                      <span className='text-xs text-muted-foreground'>
+                        编辑记录
+                      </span>
+                      <Input
+                        type='datetime-local'
+                        step='1'
+                        className='h-8 w-[200px] text-xs'
+                        value={editDate}
+                        onChange={(e) => setEditDate(e.target.value)}
+                      />
+                      <Select
+                        value={editIncharge || undefined}
+                        onValueChange={setEditIncharge}
+                      >
+                        <SelectTrigger className='h-8 w-[140px] text-xs'>
+                          <SelectValue placeholder='请选择负责人' />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(groups?.inchargeDict ?? []).map((d) => (
+                            <SelectItem key={d.dict_key} value={d.dict_key}>
+                              {d.dict_value}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        type='button'
+                        size='sm'
+                        className='h-8'
+                        disabled={updateHistoryMutation.isPending}
+                        onClick={() => {
+                          if (editingLogId === null || !currentRow) return
+                          updateHistoryMutation.mutate({
+                            logId: editingLogId,
+                            data: {
+                              log_date: editDate || null,
+                              log_field_new_value: editIncharge || null,
+                            },
+                          })
+                        }}
+                      >
+                        {updateHistoryMutation.isPending ? '保存中...' : '保存'}
+                      </Button>
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='outline'
+                        className='h-8'
+                        onClick={() => setEditingLogId(null)}
+                      >
+                        取消
+                      </Button>
                     </div>
                   )}
                 </div>

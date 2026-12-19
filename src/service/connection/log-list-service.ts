@@ -200,6 +200,39 @@ export interface VesselInchargeHistoryEntry {
   log_date: string | null
 }
 
+export async function updateVesselInchargeHistory(
+  vesselId: number,
+  logId: number,
+  data: { log_date: string | null; log_field_new_value: string | null }
+): Promise<boolean> {
+  const existing = await query<{ log_id: number }[]>(
+    `SELECT log_id
+       FROM \`log_list\`
+      WHERE log_id = ?
+        AND log_table_name = 'vessel_list'
+        AND log_table_primary_key_value = ?
+        AND log_field_name = 'vessel_incharge'
+      LIMIT 1`,
+    [logId, String(vesselId)]
+  )
+  if (existing.length === 0) return false
+  await execute(
+    `UPDATE \`log_list\`
+        SET log_date = ?, log_field_new_value = ?
+      WHERE log_id = ?
+        AND log_table_name = 'vessel_list'
+        AND log_table_primary_key_value = ?
+        AND log_field_name = 'vessel_incharge'`,
+    [
+      data.log_date ?? null,
+      data.log_field_new_value ?? null,
+      logId,
+      String(vesselId),
+    ]
+  )
+  return true
+}
+
 export async function getVesselInchargeHistory(
   vesselId: number
 ): Promise<VesselInchargeHistoryEntry[]> {

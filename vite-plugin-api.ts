@@ -20,7 +20,10 @@ import {
   deleteVesselList,
   deleteVesselListBulk,
 } from './src/service/connection/vessel-list-service'
-import { getVesselInchargeHistory } from './src/service/connection/log-list-service'
+import {
+  getVesselInchargeHistory,
+  updateVesselInchargeHistory,
+} from './src/service/connection/log-list-service'
 import {
   getAllOwnerList,
   getOwnerListById,
@@ -435,6 +438,41 @@ export async function handleVesselListApi(
         const vesselId = Number(historyMatch[1])
         const rows = await getVesselInchargeHistory(vesselId)
         sendJson(res, 200, { success: true, data: rows })
+        return true
+      }
+    }
+
+    const historyItemMatch = subPath.match(/^\/(\d+)\/incharge-history\/(\d+)$/)
+    if (historyItemMatch) {
+      if (method === 'PUT') {
+        const vesselId = Number(historyItemMatch[1])
+        const logId = Number(historyItemMatch[2])
+        const body = (await readBody(req)) as Record<string, unknown> | undefined
+        if (!body) {
+          sendJson(res, 400, { success: false, message: 'Missing body' })
+          return true
+        }
+        const rawDate = body.log_date
+        let logDate: string | null = null
+        if (typeof rawDate === 'string' && rawDate.trim() !== '') {
+          const normalized = rawDate.trim().replace('T', ' ')
+          logDate =
+            normalized.length === 16 ? `${normalized}:00` : normalized.slice(0, 19)
+        }
+        const newValue =
+          body.log_field_new_value == null ||
+          String(body.log_field_new_value).trim() === ''
+            ? null
+            : String(body.log_field_new_value).trim()
+        const ok = await updateVesselInchargeHistory(vesselId, logId, {
+          log_date: logDate,
+          log_field_new_value: newValue,
+        })
+        if (!ok) {
+          sendJson(res, 404, { success: false, message: '记录不存在或未变更' })
+          return true
+        }
+        sendJson(res, 200, { success: true, data: { updated: 1 } })
         return true
       }
     }
