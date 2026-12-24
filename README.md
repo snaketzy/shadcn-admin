@@ -100,6 +100,31 @@ Start the server
   pnpm run dev
 ```
 
+## 生产部署
+
+生产环境服务器为腾讯云 `101.43.54.73`，部署目录为 `/www/wwwroot/shadcn-admin_Deploy`。项目采用**本地编译 + 宝塔面板手动更新 + PM2 手动重启**的方式发布，不使用服务器端 `git pull` 后构建。
+
+发布步骤：
+
+1. 本地执行构建生成 `dist/`：
+
+   ```bash
+   pnpm build
+   ```
+
+2. 通过宝塔面板文件管理，将以下文件/目录覆盖上传到服务器 `/www/wwwroot/shadcn-admin_Deploy/`：
+   - `dist/`
+   - `src/`
+   - `vite-plugin-api.ts`
+
+3. 手动重启 PM2 进程：
+
+   ```bash
+   pm2 restart shadcn-admin-api
+   ```
+
+4. 验证服务：访问站点页面，并确认 `http://127.0.0.1:3001/health` 返回正常。
+
 ## Sponsoring this project ❤️
 
 If you find this project helpful or use this in your own work, consider [sponsoring me](https://github.com/sponsors/satnaing) to support development and maintenance. You can [buy me a coffee](https://buymeacoffee.com/satnaing) as well. Don’t worry, every penny helps. Thank you! 🙏
