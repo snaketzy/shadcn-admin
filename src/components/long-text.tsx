@@ -58,7 +58,9 @@ export function LongText({
               </div>
             </TooltipTrigger>
             <TooltipContent>
-              <p className={contentClassName}>{children}</p>
+              <p className={cn('whitespace-pre-wrap break-words', contentClassName)}>
+                {children}
+              </p>
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -75,7 +77,7 @@ export function LongText({
             </div>
           </PopoverTrigger>
           <PopoverContent className={cn('w-fit', contentClassName)}>
-            <p>{children}</p>
+            <p className='whitespace-pre-wrap break-words'>{children}</p>
           </PopoverContent>
         </Popover>
       </div>
